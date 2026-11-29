@@ -57,6 +57,25 @@ def fmt(nota):
     return str(nota.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)).replace(".", ",")
 
 
+
+_PERIODOS = {"1": "I", "I": "I", "PRIMER": "I", "PRIMERO": "I", "PRIMERA": "I",
+             "2": "II", "II": "II", "SEGUNDO": "II", "SEGUNDA": "II",
+             "3": "III", "III": "III", "TERCER": "III", "TERCERO": "III", "TERCERA": "III",
+             "4": "IV", "IV": "IV", "CUARTO": "IV", "CUARTA": "IV"}
+
+
+def detectar_periodo(titulo):
+    """Devuelve (periodo, año) a partir del título de la planilla; None si no se reconoce.
+    Acepta 'III PERIODO', 'PERIODO III', 'PERIODO 3', '3ER PERIODO', 'TERCER PERIODO', etc.
+    El periodo se devuelve en romano (I, II, III, IV)."""
+    t = re.sub(r"\bGRADO\s+\w+", " ", _norm(titulo))   # el grado (p. ej. CUARTO) no es el periodo
+    token = r"(IV|III|II|I|[1-4]|PRIMER[OA]?|SEGUND[OA]|TERCER[OA]?|CUART[OA])"
+    m = (re.search(token + r"\s*(?:ER|RO|DO|TO|O|A)?\s+PERIODO", t)
+         or re.search(r"PERIODO\s*(?:NO|N|NUMERO)?\s*" + token + r"\b", t))
+    periodo = _PERIODOS.get(m.group(1)) if m else None
+    a = re.search(r"\b(20\d{2})\b", t)
+    return periodo, (a.group(1) if a else None)
+
 # ---------------------------------------------------------------- Excel ---
 def leer_notas(ruta_xlsx):
     advertencias = []
@@ -68,12 +87,12 @@ def leer_notas(ruta_xlsx):
     titulo = " ".join(str(c.value) for row in ws.iter_rows(min_row=1, max_row=4)
                       for c in row if c.value is not None)
     grado = re.search(r"GRADO\s+(\w+)", titulo, re.I)
-    periodo = re.search(r"\b(I{1,3})\s*PERIODO\s*(\d{4})", titulo, re.I)
+    periodo, anio = detectar_periodo(titulo)
     meta = dict(
         titulo=titulo,
         grado=grado.group(1).upper() if grado else None,
-        periodo=periodo.group(1).upper() if periodo else None,
-        anio=periodo.group(2) if periodo else None,
+        periodo=periodo,
+        anio=anio,
     )
     for k in ("grado", "periodo", "anio"):
         if meta[k] is None:
