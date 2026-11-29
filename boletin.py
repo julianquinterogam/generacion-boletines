@@ -5,7 +5,8 @@ logros y desempeño/nota a la derecha, y pie con observaciones, promedio, puesto
 Comportamiento social es SOBRESALIENTE para todos. Observaciones (con líneas para
 escribir a mano) e inasistencias se dejan vacías (aún no tienen fuente).
 
-Impresión como PLANTILLA_BOLETIN.xls: mismo código de papel (personalizado de la impresora),
+Impresión en hoja oficio (8,5 x 13 pulgadas), con saltos de página entre materias para que ninguna quede partida.
+Base: PLANTILLA_BOLETIN.xls,
 escala 95 %, márgenes 0,63" izquierdo, 0,24" derecho, 0,39" superior y 0,75" inferior, centrado.
 No se fuerza ningún salto de página: el boletín corre de una hoja a otra y Excel corta entre
 filas según el papel con el que se imprima (una materia puede quedar partida, como en el modelo).
@@ -14,6 +15,7 @@ import io
 import math
 
 from openpyxl import Workbook
+from openpyxl.worksheet.pagebreak import Break
 from openpyxl.styles import Alignment, Border, Font, Side
 
 from lectura import MATERIAS, desempeno, fmt
@@ -110,11 +112,13 @@ def generar_boletin_xlsx(meta, estudiante, logros):
     # ----------------------------------------------------------------- Cuerpo
     fila = 11
     bordes_superiores = []   # (fila, col_i, col_f)
+    unidades = []            # [fila_inicio, fila_fin] de cada materia (Inglés y Francés van juntas)
     grupo_previo = None
     for m in MATERIAS:
         nota = estudiante["notas"].get(m["col_excel"])
         textos = logros.get(m["clave_word"], [])
 
+        inicio_unidad = fila if (not m["grupo"] or m["grupo"] != grupo_previo) else None
         if m["grupo"] and m["grupo"] != grupo_previo:
             bordes_superiores.append((fila, 1, 8))
             escribir(fila, 1, m["grupo"], f(8, True), "center")
@@ -144,6 +148,10 @@ def generar_boletin_xlsx(meta, estudiante, logros):
         fusionar(fila, 1, fila, 7)
         ultima = fila
         fila += 1
+        if inicio_unidad is not None:
+            unidades.append([inicio_unidad, ultima])
+        else:
+            unidades[-1][1] = ultima
 
         # Nota (celda combinada a la derecha de los logros)
         escribir(primera_logro, 8, fmt(nota) if nota is not None else "", f(12), "center", "center", True)
@@ -223,9 +231,38 @@ def generar_boletin_xlsx(meta, estudiante, logros):
             if c.font.name not in (FUENTE, FUENTE_TITULO):
                 c.font = Font(name=FUENTE, size=11, color="FF000000")
 
-    # ------------------------------------------------ Impresión (como la plantilla)
-    # 345 es el código de papel que trae la plantilla (tamaño personalizado de la impresora EPSON L3210).
-    ws.page_setup.paperSize = 345
+    # ----------------------------------------------- Impresión en hoja oficio
+    # Papel oficio (Folio, 8,5 x 13 pulgadas = código 14), escala 95 % y márgenes de la plantilla.
+    # Alto útil por hoja en puntos de fila: (13*72 - (0,39+0,75)*72) / 0,95 = 898,8; se deja 3 % de holgura.
+    CAPACIDAD = 870
+    def alto(r):
+        return ws.row_dimensions[r].height or 15
+
+    y = sum(alto(r) for r in range(1, 11))
+    saltos = []                      # el salto va después de la fila indicada
+    inicio_pagina = {}               # indice de unidad -> True si abre página
+    for i, (ini_u, fin_u) in enumerate(unidades):
+        h = sum(alto(r) for r in range(ini_u, fin_u + 1))
+        if y + h > CAPACIDAD:        # la materia completa pasa a la hoja siguiente
+            saltos.append(ini_u - 1)
+            inicio_pagina[i] = True
+            y = 0
+        y += h
+    alto_pie = sum(alto(r) for r in range(ultima_tabla + 1, fila + 1))
+    if y + alto_pie > CAPACIDAD:
+        i = len(unidades) - 1
+        if inicio_pagina.get(i):     # la última materia ya abre hoja: el pie va tras ella
+            saltos.append(ultima_tabla)
+        else:                        # el pie no queda solo: se lleva la última materia
+            saltos.append(unidades[i][0] - 1)
+    for r in saltos:
+        ws.row_breaks.append(Break(id=r))
+        if r != ultima_tabla:        # se cierra el marco en la hoja y se reabre en la siguiente
+            for c in range(1, 9):
+                borde(r, c, bottom=MEDIO)
+                borde(r + 1, c, top=MEDIO)
+
+    ws.page_setup.paperSize = 14
     ws.page_setup.orientation = "portrait"
     ws.page_setup.scale = 95
     ws.page_margins.left, ws.page_margins.right = 0.63, 0.24
