@@ -29,6 +29,21 @@ if f_xlsx and f_docx:
     meta, estudiantes, adv_x = leer_notas(_guardar(f_xlsx, ".xlsx"))
     logros, adv_w = leer_logros(_guardar(f_docx, ".docx"))
 
+    # Si el título de la planilla no permite reconocer el periodo o el año, se eligen aquí.
+    if meta["periodo"] is None or meta["anio"] is None:
+        st.warning("No pude reconocer el periodo o el año en el título de la planilla "
+                   f"(\"{meta['titulo'][:120]}\"). Indícalos aquí para continuar.")
+        cp, ca = st.columns(2)
+        if meta["periodo"] is None:
+            meta["periodo"] = cp.selectbox("Periodo", ["I", "II", "III", "IV"], index=None,
+                                           placeholder="Elige el periodo")
+        if meta["anio"] is None:
+            meta["anio"] = ca.text_input("Año", placeholder="2026") or None
+        if meta["periodo"] is None or meta["anio"] is None:
+            st.stop()
+    # El aviso de lectura ya no repite lo que se acaba de indicar a mano
+    adv_x = [x for x in adv_x if "'periodo'" not in x and "'anio'" not in x]
+
     st.subheader(f"Grado {meta['grado']} · Periodo {meta['periodo']} · {meta['anio']}")
 
     advertencias = adv_x + adv_w
