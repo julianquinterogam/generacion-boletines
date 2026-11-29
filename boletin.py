@@ -33,7 +33,7 @@ DIRECTORES = {
 DIRECTORA_LICEO = ("HILDA GAMBOA ARIZA", "Directora del Liceo")
 # Todos los estudiantes llevan este valor (indicado por el colegio).
 COMPORTAMIENTO_SOCIAL = "SOBRESALIENTE"
-PERIODO_TEXTO = {"I": "PRIMER", "II": "SEGUNDO", "III": "TERCER"}
+PERIODO_TEXTO = {"I": "PRIMER", "II": "SEGUNDO", "III": "TERCER", "IV": "CUARTO"}
 
 FUENTE = "Comic Sans MS"
 FUENTE_TITULO = "Bradley Hand ITC"
